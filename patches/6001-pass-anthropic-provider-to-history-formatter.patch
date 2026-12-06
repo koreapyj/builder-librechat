@@ -10,7 +10,7 @@ same run get the shared history projected back to their own shape by
 
 --- a/api/server/controllers/agents/client.js
 +++ b/api/server/controllers/agents/client.js
-@@ -4658,8 +4658,11 @@ class AgentClient extends BaseClient {
+@@ -4826,8 +4826,11 @@ class AgentClient extends BaseClient {
        }
        const hasMessageFormatOptions =
          needsReasoningContentFormat || freshSkillPrimeNames.size > 0 || useLegacyContent;
@@ -24,7 +24,7 @@ same run get the shared history projected back to their own shape by
              ? { baseSnapshot: this.compactionSemanticIndexSnapshot }
 --- a/api/server/controllers/agents/client.test.js
 +++ b/api/server/controllers/agents/client.test.js
-@@ -2724,6 +2724,54 @@ describe('AgentClient - startup telemetr
+@@ -3081,6 +3081,54 @@ describe('AgentClient - startup telemetr
      expect(processStream).toHaveBeenCalledTimes(1);
    });
  

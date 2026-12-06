@@ -1,8 +1,8 @@
 diff --git a/node_modules/@librechat/agents/dist/cjs/messages/format.cjs b/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
-index d262a4e..8ce9114
+index 9624d0a..fea60fd
 --- a/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
-@@ -1418,6 +1418,12 @@ const formatAgentMessages = (payload, indexTokenCountMap, tools, skills, options
+@@ -1421,6 +1421,12 @@ const formatAgentMessages = (payload, indexTokenCountMap, tools, skills, options
  			updatedIndexTokenCountMap[resultIndices[lastIdx]] = tokenCount - distributed;
  		}
  	}
@@ -16,10 +16,10 @@ index d262a4e..8ce9114
  	return {
  		messages,
 diff --git a/node_modules/@librechat/agents/dist/esm/messages/format.mjs b/node_modules/@librechat/agents/dist/esm/messages/format.mjs
-index 86b0223..cd1c334
+index f7edfa0..8931265
 --- a/node_modules/@librechat/agents/dist/esm/messages/format.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/messages/format.mjs
-@@ -1418,6 +1418,12 @@ const formatAgentMessages = (payload, indexTokenCountMap, tools, skills, options
+@@ -1421,6 +1421,12 @@ const formatAgentMessages = (payload, indexTokenCountMap, tools, skills, options
  			updatedIndexTokenCountMap[resultIndices[lastIdx]] = tokenCount - distributed;
  		}
  	}

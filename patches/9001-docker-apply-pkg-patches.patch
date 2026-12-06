@@ -6,7 +6,7 @@ edits) and fail the build if a patch does not apply.
 
 --- a/Dockerfile
 +++ b/Dockerfile
-@@ -54,6 +54,12 @@ RUN \
+@@ -56,6 +56,12 @@ RUN \
          sleep 10 ; \
      done
  
@@ -18,4 +18,4 @@ edits) and fail the build if a patch does not apply.
 +
  COPY --chown=node:node . .
  
- RUN \
+ ARG VITE_MCP_SANDBOX_URL=

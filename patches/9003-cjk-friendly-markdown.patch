@@ -1,6 +1,6 @@
 --- a/client/jest.config.cjs
 +++ b/client/jest.config.cjs
-@@ -51,7 +51,7 @@ module.exports = {
+@@ -53,7 +53,7 @@ module.exports = {
        'jest-file-loader',
    },
    transformIgnorePatterns: [
@@ -11,7 +11,7 @@
    setupFilesAfterEnv: ['@testing-library/jest-dom/extend-expect', '<rootDir>/test/setupTests.js'],
 --- a/client/package.json
 +++ b/client/package.json
-@@ -88,6 +88,8 @@
+@@ -97,6 +97,8 @@
      "mdast-util-gfm": "^3.0.0",
      "mdast-util-math": "^3.0.0",
      "mermaid": "^11.17.2",
@@ -20,31 +20,35 @@
      "micromark-extension-directive": "^3.0.1",
      "micromark-extension-gfm": "^3.0.0",
      "micromark-extension-llm-math": "^3.1.0",
-@@ -122,7 +124,6 @@
+@@ -130,7 +132,6 @@
      "remark-directive": "^3.0.0",
      "remark-gfm": "^4.0.0",
      "remark-math": "^6.0.0",
 -    "remark-supersub": "^1.0.0",
      "sse.js": "^2.8.0",
      "swr": "^2.3.8",
-     "tailwind-merge": "^1.9.1",
+     "tailwind-merge": "^3.7.0",
 --- a/client/src/components/Chat/Messages/Content/MarkdownErrorBoundary.tsx
 +++ b/client/src/components/Chat/Messages/Content/MarkdownErrorBoundary.tsx
-@@ -1,11 +1,10 @@
+@@ -1,6 +1,4 @@
  import React from 'react';
 -import remarkGfm from 'remark-gfm';
 -import supersub from 'remark-supersub';
  import ReactMarkdown from 'react-markdown';
- import rehypeHighlight from 'rehype-highlight';
  import type { PluggableList } from 'unified';
- import { code, codeNoExecution, a, p, img, table } from './MarkdownComponents';
--import { langSubset, remarkApproxTilde } from '~/utils';
+ import {
+@@ -21,9 +19,9 @@ import {
+   blockquote,
+ } from './MarkdownComponents';
+ import { MESSAGE_HIGHLIGHT, getLoadedRehypeModules } from './rehype';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
-+import { langSubset } from '~/utils';
+ import { reportBoundaryError } from '~/lib/rum/logs';
  import { CodeBlockProvider } from '~/Providers';
+-import { remarkApproxTilde } from '~/utils';
  
  interface ErrorBoundaryState {
-@@ -60,12 +59,8 @@ class MarkdownErrorBoundary extends Reac
+   hasError: boolean;
+@@ -73,12 +71,8 @@ class MarkdownErrorBoundary extends Reac
        return (
          <CodeBlockProvider>
            <ReactMarkdown
@@ -61,25 +65,26 @@
              components={
 --- a/client/src/components/Chat/Messages/Content/MarkdownLite.tsx
 +++ b/client/src/components/Chat/Messages/Content/MarkdownLite.tsx
-@@ -1,15 +1,14 @@
+@@ -1,7 +1,5 @@
  import { memo } from 'react';
 -import remarkGfm from 'remark-gfm';
  import remarkMath from 'remark-math';
- import rehypeKatex from 'rehype-katex';
 -import supersub from 'remark-supersub';
  import ReactMarkdown from 'react-markdown';
- import rehypeHighlight from 'rehype-highlight';
  import type { PluggableList } from 'unified';
- import { code, codeNoExecution, a, p, img, table } from './MarkdownComponents';
+ import {
+@@ -22,9 +20,9 @@ import {
+   blockquote,
+ } from './MarkdownComponents';
  import { CodeBlockProvider, ArtifactProvider } from '~/Providers';
- import MarkdownErrorBoundary from './MarkdownErrorBoundary';
--import { langSubset, remarkApproxTilde } from '~/utils';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
-+import { langSubset } from '~/utils';
+ import { toRehypePlugins, useRehypeModules } from './rehype';
+ import MarkdownErrorBoundary from './MarkdownErrorBoundary';
+-import { remarkApproxTilde } from '~/utils';
  
  const MarkdownLite = memo(
    ({ content = '', codeExecution = true }: { content?: string; codeExecution?: boolean }) => {
-@@ -30,13 +29,8 @@ const MarkdownLite = memo(
+@@ -35,13 +33,8 @@ const MarkdownLite = memo(
          <ArtifactProvider>
            <CodeBlockProvider>
              <ReactMarkdown
@@ -97,27 +102,24 @@
                components={
 --- a/client/src/components/Chat/Messages/Content/markdownConfig.ts
 +++ b/client/src/components/Chat/Messages/Content/markdownConfig.ts
-@@ -1,7 +1,5 @@
- import 'katex/contrib/mhchem';
+@@ -1,6 +1,4 @@
 -import remarkGfm from 'remark-gfm';
  import remarkMath from 'remark-math';
 -import supersub from 'remark-supersub';
- import rehypeKatex from 'rehype-katex';
- import rehypeHighlight from 'rehype-highlight';
  import remarkDirective from 'remark-directive';
-@@ -13,9 +11,10 @@ import {
-   MCPUIResourceCarousel,
+ import type { PluggableList } from 'unified';
+ import type { ElementType } from 'react';
+@@ -28,7 +26,8 @@ import {
  } from '~/components/MCPUIResource';
  import { Citation, CompositeCitation, HighlightedText } from '~/components/Web/Citation';
--import { langSubset, remarkApproxTilde, remarkSingleDollarMath } from '~/utils';
-+import { langSubset, remarkSingleDollarMath } from '~/utils';
  import { Artifact, artifactPlugin } from '~/components/Artifacts/Artifact';
- import { code, a, p, img, table } from './MarkdownComponents';
+-import { remarkApproxTilde, remarkSingleDollarMath } from '~/utils';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
++import { remarkSingleDollarMath } from '~/utils';
  import { unicodeCitation } from '~/components/Web';
+ import { toRehypePlugins } from './rehype';
  
- /**
-@@ -37,9 +36,7 @@ import { unicodeCitation } from '~/compo
+@@ -51,9 +50,7 @@ import { toRehypePlugins } from './rehyp
   * (aliased to `micromark-extension-llm-math` in vite and jest config).
   */
  export const getRemarkPlugins = (latexParsing = true): PluggableList => [
@@ -128,41 +130,26 @@
    remarkDirective,
    artifactPlugin,
    [remarkMath, { singleDollarTextMath: false }],
---- a/client/src/components/Chat/Messages/Content/splitMarkdown.ts
-+++ b/client/src/components/Chat/Messages/Content/splitMarkdown.ts
-@@ -92,12 +92,12 @@ const countWithin = (
-  * render pipeline relies on (GFM tables, container directives like
-  * `:::artifact:::`, and `$$` math), so top-level block boundaries match what
-  * react-markdown produces. Inline-only transforms (citations, MCP-UI markers,
-- * supersub, single-dollar math) never cross a top-level block, so they are
-+ * CJK-friendly emphasis, single-dollar math) never cross a top-level block, so they are
-  * intentionally omitted.
-  */
- const parseToMdast = (content: string): MdastNode =>
-   fromMarkdown(content, {
--    extensions: [gfm(), directive(), math({ singleDollarTextMath: false })],
-+    extensions: [gfm({ singleTilde: false }), directive(), math({ singleDollarTextMath: false })],
-     mdastExtensions: [gfmFromMarkdown(), directiveFromMarkdown(), mathFromMarkdown()],
-   }) as MdastNode;
- 
 --- a/client/src/components/Prompts/display/PromptTextCard.tsx
 +++ b/client/src/components/Prompts/display/PromptTextCard.tsx
-@@ -1,13 +1,12 @@
+@@ -1,8 +1,6 @@
  import { useState, useCallback, useRef, useEffect } from 'react';
 -import remarkGfm from 'remark-gfm';
  import remarkMath from 'remark-math';
  import { Copy, Check } from 'lucide';
- import rehypeKatex from 'rehype-katex';
 -import supersub from 'remark-supersub';
  import ReactMarkdown from 'react-markdown';
- import rehypeHighlight from 'rehype-highlight';
  import { Button, MorphIcon, TooltipAnchor, useToastContext } from '@librechat/client';
+ import {
+@@ -11,6 +9,7 @@ import {
+   useRehypeModules,
+ } from '~/components/Chat/Messages/Content/rehype';
  import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
  import { PromptVariableGfm } from '../editor/Markdown';
  import { useLocalize } from '~/hooks';
  
-@@ -74,12 +73,8 @@ const PromptTextCard = ({ mainText }: Pr
+@@ -80,12 +79,8 @@ const PromptTextCard = ({ mainText }: Pr
        </div>
        <div className="min-h-0 flex-1 overflow-y-auto p-3">
          <ReactMarkdown
@@ -174,29 +161,28 @@
 -          ]}
 +          /** @ts-ignore - PluggableList vs Pluggable[] shape drift */
 +          remarkPlugins={[...gfmRemarkPlugins, [remarkMath, { singleDollarTextMath: false }]]}
-           rehypePlugins={[
-             /** @ts-ignore */
-             [rehypeKatex],
+           /** @ts-ignore */
+           rehypePlugins={toRehypePlugins(rehypeModules, PROMPT_HIGHLIGHT)}
+           /** @ts-ignore */
 --- a/client/src/components/Prompts/editor/PromptEditor.tsx
 +++ b/client/src/components/Prompts/editor/PromptEditor.tsx
-@@ -1,8 +1,6 @@
+@@ -1,7 +1,5 @@
  import { useRef, useMemo, memo } from 'react';
 -import remarkGfm from 'remark-gfm';
  import remarkMath from 'remark-math';
- import rehypeKatex from 'rehype-katex';
 -import supersub from 'remark-supersub';
  import ReactMarkdown from 'react-markdown';
- import rehypeHighlight from 'rehype-highlight';
  import { EditIcon, Check } from 'lucide-react';
-@@ -10,6 +8,7 @@ import { Controller, useFormContext } fr
- import { TextareaAutosize, Button, TooltipAnchor } from '@librechat/client';
- import type { PluggableList } from 'unified';
+ import { Controller, useFormContext, useWatch } from 'react-hook-form';
+@@ -13,6 +11,7 @@ import {
+   useRehypeModules,
+ } from '~/components/Chat/Messages/Content/rehype';
  import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
  import VariablesDropdown from './VariablesDropdown';
  import { PromptVariableGfm } from './Markdown';
- import { cn, langSubset } from '~/utils';
-@@ -121,9 +120,9 @@ const PromptEditor: React.FC<Props> = ({
+ import { useLocalize } from '~/hooks';
+@@ -119,9 +118,9 @@ const PromptEditor: React.FC<Props> = ({
                  ) : (
                    <ReactMarkdown
                      remarkPlugins={[
@@ -216,43 +202,41 @@
 -import remarkGfm from 'remark-gfm';
  import remarkMath from 'remark-math';
 -import supersub from 'remark-supersub';
- import rehypeKatex from 'rehype-katex';
  import ReactMarkdown from 'react-markdown';
- import rehypeHighlight from 'rehype-highlight';
-@@ -10,6 +8,7 @@ import { TextareaAutosize, InputCombobox
- import { useForm, useFieldArray, Controller, useWatch } from 'react-hook-form';
- import type { TPromptGroup } from 'librechat-data-provider';
+ import { replaceSpecialVars } from 'librechat-data-provider';
+ import { TextareaAutosize, InputCombobox, Button } from '@librechat/client';
+@@ -13,6 +11,7 @@ import {
+   useRehypeModules,
+ } from '~/components/Chat/Messages/Content/rehype';
  import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
  import { cn, wrapVariable, defaultTextProps, extractVariableInfo } from '~/utils';
  import { useAuthContext, useLocalize, useSubmitMessage } from '~/hooks';
  import { useRecordPromptUsage } from '~/data-provider';
-@@ -148,7 +147,7 @@ export default function VariableForm({
-         <div className="mb-6 max-h-screen max-w-[80vw] overflow-auto rounded-md bg-surface-tertiary p-4 text-text-secondary sm:max-w-full md:max-h-96">
+@@ -154,7 +153,7 @@ export default function VariableForm({
+         <div className="bg-surface-tertiary text-text-secondary mb-6 max-h-screen max-w-[80vw] overflow-auto rounded-md p-4 sm:max-w-full md:max-h-96">
            <ReactMarkdown
              /** @ts-ignore */
 -            remarkPlugins={[supersub, remarkGfm, [remarkMath, { singleDollarTextMath: false }]]}
 +            remarkPlugins={[...gfmRemarkPlugins, [remarkMath, { singleDollarTextMath: false }]]}
-             rehypePlugins={[
-               /** @ts-ignore */
-               [rehypeKatex],
+             /** @ts-ignore */
+             rehypePlugins={toRehypePlugins(rehypeModules, PROMPT_HIGHLIGHT)}
+             /** @ts-ignore */
 --- a/client/src/components/Skills/display/SkillMarkdownRenderer.tsx
 +++ b/client/src/components/Skills/display/SkillMarkdownRenderer.tsx
-@@ -1,8 +1,6 @@
+@@ -1,7 +1,5 @@
  import { memo, useMemo } from 'react';
 -import remarkGfm from 'remark-gfm';
  import remarkMath from 'remark-math';
- import rehypeKatex from 'rehype-katex';
 -import supersub from 'remark-supersub';
  import { Link } from 'react-router-dom';
- import rehypeHighlight from 'rehype-highlight';
  import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
-@@ -10,11 +8,11 @@ import type { AnchorHTMLAttributes } fro
- import type { PluggableList } from 'unified';
- import type { Element } from 'hast';
+ import type { AnchorHTMLAttributes } from 'react';
+@@ -13,10 +11,10 @@ import {
+   useRehypeModules,
+ } from '~/components/Chat/Messages/Content/rehype';
  import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
- import { langSubset } from '~/utils';
  
  const REMARK_PLUGINS: PluggableList = [
 -  supersub,
@@ -263,22 +247,21 @@
  
 --- a/client/src/components/Skills/forms/SkillContentEditor.tsx
 +++ b/client/src/components/Skills/forms/SkillContentEditor.tsx
-@@ -1,8 +1,6 @@
+@@ -1,7 +1,5 @@
  import { memo } from 'react';
 -import remarkGfm from 'remark-gfm';
  import remarkMath from 'remark-math';
- import rehypeKatex from 'rehype-katex';
 -import supersub from 'remark-supersub';
  import { Check, SquarePen } from 'lucide';
  import ReactMarkdown from 'react-markdown';
- import rehypeHighlight from 'rehype-highlight';
-@@ -11,12 +9,12 @@ import { TextareaAutosize, Button, Morph
- import type { RegisterOptions } from 'react-hook-form';
- import type { PluggableList } from 'unified';
+ import { Controller, useFormContext, useWatch } from 'react-hook-form';
+@@ -14,12 +12,12 @@ import {
+   useRehypeModules,
+ } from '~/components/Chat/Messages/Content/rehype';
  import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
 +import { gfmRemarkPlugins } from '~/utils/markdownExtensions';
- import { cn, langSubset } from '~/utils';
  import { useLocalize } from '~/hooks';
+ import { cn } from '~/utils';
  
  const REMARK_PLUGINS: PluggableList = [
 -  supersub,
@@ -296,7 +279,7 @@
  import { gfmFromMarkdown } from 'mdast-util-gfm';
  import { fromMarkdown } from 'mdast-util-from-markdown';
  import {
-@@ -17,6 +16,7 @@ import type { PhrasingContent } from 'md
+@@ -18,6 +17,7 @@ import type { PhrasingContent } from 'md
  import type { TranslationKeys } from '~/hooks/useLocalize';
  import type { Artifact } from '~/common';
  import { MERMAID_ARTIFACT_TYPE } from '~/common/artifacts';
@@ -304,7 +287,7 @@
  import { getCodeBlockFilename } from './downloadFile';
  
  const artifactFilename = {
-@@ -164,7 +164,7 @@ export function getArtifactDownloadFilen
+@@ -158,7 +158,7 @@ export function getArtifactDownloadFilen
        '',
      );
      const heading = fromMarkdown(markdown, {
@@ -519,7 +502,7 @@
    }
 --- a/package-lock.json
 +++ b/package-lock.json
-@@ -917,6 +917,8 @@
+@@ -932,6 +932,8 @@
          "mdast-util-gfm": "^3.0.0",
          "mdast-util-math": "^3.0.0",
          "mermaid": "^11.17.2",
@@ -528,15 +511,15 @@
          "micromark-extension-directive": "^3.0.1",
          "micromark-extension-gfm": "^3.0.0",
          "micromark-extension-llm-math": "^3.1.0",
-@@ -951,7 +953,6 @@
+@@ -965,7 +967,6 @@
          "remark-directive": "^3.0.0",
          "remark-gfm": "^4.0.0",
          "remark-math": "^6.0.0",
 -        "remark-supersub": "^1.0.0",
          "sse.js": "^2.8.0",
          "swr": "^2.3.8",
-         "tailwind-merge": "^1.9.1",
-@@ -25672,7 +25673,6 @@
+         "tailwind-merge": "^3.7.0",
+@@ -27059,7 +27060,6 @@
        "version": "1.6.0",
        "resolved": "https://registry.npmjs.org/get-east-asian-width/-/get-east-asian-width-1.6.0.tgz",
        "integrity": "sha512-QRbvDIbx6YklUe6RxeTeleMR0yv3cYH6PsPZHcnVn7xv7zO1BHN8r0XETu8n6Ye3Q+ahtSarc3WgtNWmehIBfA==",
@@ -544,7 +527,7 @@
        "license": "MIT",
        "engines": {
          "node": ">=18"
-@@ -31666,6 +31666,77 @@
+@@ -33079,6 +33079,77 @@
          "micromark-util-types": "^2.0.0"
        }
      },
@@ -622,7 +605,7 @@
      "node_modules/micromark-extension-directive": {
        "version": "3.0.1",
        "resolved": "https://registry.npmjs.org/micromark-extension-directive/-/micromark-extension-directive-3.0.1.tgz",
-@@ -31938,9 +32009,9 @@
+@@ -33352,9 +33423,9 @@
        }
      },
      "node_modules/micromark-util-character": {
@@ -635,7 +618,7 @@
        "funding": [
          {
            "type": "GitHub Sponsors",
-@@ -31951,15 +32022,16 @@
+@@ -33365,15 +33436,16 @@
            "url": "https://opencollective.com/unified"
          }
        ],
@@ -655,7 +638,7 @@
        "funding": [
          {
            "type": "GitHub Sponsors",
-@@ -31970,6 +32042,7 @@
+@@ -33384,6 +33456,7 @@
            "url": "https://opencollective.com/unified"
          }
        ],
@@ -663,7 +646,7 @@
        "dependencies": {
          "micromark-util-symbol": "^2.0.0"
        }
-@@ -32101,9 +32174,9 @@
+@@ -33515,9 +33588,9 @@
        }
      },
      "node_modules/micromark-util-resolve-all": {
@@ -676,7 +659,7 @@
        "funding": [
          {
            "type": "GitHub Sponsors",
-@@ -32114,6 +32187,7 @@
+@@ -33528,6 +33601,7 @@
            "url": "https://opencollective.com/unified"
          }
        ],
@@ -684,7 +667,7 @@
        "dependencies": {
          "micromark-util-types": "^2.0.0"
        }
-@@ -32160,9 +32234,9 @@
+@@ -33574,9 +33648,9 @@
        }
      },
      "node_modules/micromark-util-symbol": {
@@ -697,7 +680,7 @@
        "funding": [
          {
            "type": "GitHub Sponsors",
-@@ -32172,7 +32246,8 @@
+@@ -33586,7 +33660,8 @@
            "type": "OpenCollective",
            "url": "https://opencollective.com/unified"
          }
@@ -707,7 +690,7 @@
      },
      "node_modules/micromark-util-types": {
        "version": "2.0.0",
-@@ -37210,14 +37285,6 @@
+@@ -37704,14 +37779,6 @@
          "url": "https://opencollective.com/unified"
        }
      },
@@ -722,3 +705,20 @@
      "node_modules/rematrix": {
        "version": "0.2.2",
        "resolved": "https://registry.npmjs.org/rematrix/-/rematrix-0.2.2.tgz",
+--- a/packages/chat/src/core/parts/splitMarkdown.ts
++++ b/packages/chat/src/core/parts/splitMarkdown.ts
+@@ -92,12 +92,12 @@ const countWithin = (
+  * render pipeline relies on (GFM tables, container directives like
+  * `:::artifact:::`, and `$$` math), so top-level block boundaries match what
+  * react-markdown produces. Inline-only transforms (citations, MCP-UI markers,
+- * supersub, single-dollar math) never cross a top-level block, so they are
++ * CJK-friendly emphasis, single-dollar math) never cross a top-level block, so they are
+  * intentionally omitted.
+  */
+ const parseToMdast = (content: string): MdastNode =>
+   fromMarkdown(content, {
+-    extensions: [gfm(), directive(), math({ singleDollarTextMath: false })],
++    extensions: [gfm({ singleTilde: false }), directive(), math({ singleDollarTextMath: false })],
+     mdastExtensions: [gfmFromMarkdown(), directiveFromMarkdown(), mathFromMarkdown()],
+   }) as MdastNode;
+ 

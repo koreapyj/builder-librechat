@@ -5,7 +5,7 @@
 # `make test TREE=<dir> CMD=<cmd>` then copies a source tree over /app (keeping
 # node_modules and built dist/) and runs CMD, so many trees can be tested without
 # repeating `npm ci`. Local-only; not used by CI.
-FROM node:24.16.0-alpine
+FROM node:24.22.3-alpine
 
 RUN apk add --no-cache python3 git
 
@@ -18,6 +18,9 @@ COPY packages/data-provider/package.json ./packages/data-provider/package.json
 COPY packages/data-schemas/package.json ./packages/data-schemas/package.json
 COPY packages/api/package.json ./packages/api/package.json
 COPY packages/client/package.json ./packages/client/package.json
+COPY packages/chat/package.json ./packages/chat/package.json
+COPY packages/channel-gateway/package.json ./packages/channel-gateway/package.json
+COPY vendor/code ./vendor/code
 
 RUN npm ci --no-audit --no-fund
 

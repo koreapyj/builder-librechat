@@ -1,69 +1,43 @@
-Do not silently replace an unavailable model with the endpoint's first model
+Warn when a requested model is missing from the endpoint's model list
 
-When a model spec, preset or conversation names a model missing from the
-endpoint's model list, buildDefaultConvo dropped it and parseConvo picked the
-first listed model, so requests went to a different model without notice. Keep
-the requested model (the server's validateAgentModel rejects it visibly) and
-show a warning toast. A stale lastSelectedModel still falls back as before.
-
---- a/client/src/utils/buildDefaultConvo.ts
-+++ b/client/src/utils/buildDefaultConvo.ts
-@@ -15,12 +15,15 @@ const buildDefaultConvo = ({
-   endpoint = null,
-   lastConversationSetup,
-   defaultParamsEndpoint,
-+  onModelUnavailable,
- }: {
-   models: string[];
-   conversation: TConversation;
-   endpoint?: EModelEndpoint | null;
-   lastConversationSetup: TConversation | null;
-   defaultParamsEndpoint?: string | null;
-+  /** Called when the requested conversation/preset/spec model is not in the endpoint's model list */
-+  onModelUnavailable?: (model: string, endpoint: string) => void;
- }): TConversation => {
-   const { lastSelectedModel, lastSelectedTools } = getLocalStorageItems();
-   const endpointType = lastConversationSetup?.endpointType ?? conversation.endpointType;
-@@ -38,8 +41,17 @@ const buildDefaultConvo = ({
- 
-   let possibleModels: string[];
- 
-+  const requestedModel = lastConversationSetup?.model;
-   if (availableModels.includes(model)) {
-     possibleModels = [model, ...availableModels];
-+  } else if (
-+    typeof requestedModel === 'string' &&
-+    requestedModel !== '' &&
-+    availableModels.length > 0
-+  ) {
-+    // Keep the requested model instead of silently substituting the first available one
-+    possibleModels = [requestedModel, ...availableModels];
-+    onModelUnavailable?.(requestedModel, endpoint);
-   } else {
-     possibleModels = [...availableModels];
-   }
+Upstream v0.8.9 now keeps an explicit model in buildDefaultConvo without
+checking the discovered list, but gives no user-visible warning and also keeps
+a stale lastSelectedModel. Warn via onModelUnavailable when an explicit
+conversation/preset/spec model is absent from a non-empty model list, and fall
+back to availableModels for a stale lastSelectedModel.
+--- a/client/src/hooks/__tests__/useNewConvo.spec.ts
++++ b/client/src/hooks/__tests__/useNewConvo.spec.ts
+@@ -229,7 +229,7 @@ jest.mock('~/Providers', () => ({
+   useAgentsMapContext: () => ({}),
+   useChatFormContext: () => ({ setValue: jest.fn() }),
+ }));
+-jest.mock('~/hooks', () => ({ useHasAccess: () => true }));
++jest.mock('~/hooks', () => ({ useHasAccess: () => true, useLocalize: () => (key: string) => key }));
+ jest.mock('~/store', () => ({
+   __esModule: true,
+   ephemeralAgentByConvoId: (id: string) => id,
 --- a/client/src/hooks/useNewConvo.ts
 +++ b/client/src/hooks/useNewConvo.ts
-@@ -23,7 +23,9 @@ import type {
-   TConversation,
-   TEndpointsConfig,
+@@ -28,7 +28,9 @@ import type {
+   TAgentsMap,
+   Agent,
  } from 'librechat-data-provider';
 +import { useToastContext } from '@librechat/client';
- import type { AssistantListItem } from '~/common';
+ import type { NewConversationOptions } from './Chat/contract';
 +import { NotificationSeverity } from '~/common';
  import {
-   updateLastSelectedModel,
    getLocalStorageItems,
-@@ -55,7 +57,7 @@ import { useResetChatBadges } from './us
+   isNotFoundError,
+@@ -61,7 +63,7 @@ import { useChatSettings } from '~/Provi
+ import { clearUploadRecovery } from './Files/useFileHandling';
  import { useApplyModelSpecEffects } from './Agents';
- import { useAgentsMapContext } from '~/Providers';
  import { usePauseGlobalAudio } from './Audio';
 -import { useHasAccess } from '~/hooks';
 +import { useHasAccess, useLocalize } from '~/hooks';
  import store from '~/store';
  
  export function clearInheritedAgentWorkspace(
-@@ -74,6 +76,8 @@ export function clearInheritedAgentWorks
+@@ -120,6 +122,8 @@ function restoreRememberedTarget(
  
  const useNewConvo = (index = 0) => {
    const navigate = useNavigate();
@@ -72,7 +46,7 @@ show a warning toast. A stale lastSelectedModel still falls back as before.
    const [searchParams] = useSearchParams();
    const { data: startupConfig } = useGetStartupConfig();
    const getConversation = useGetConversation(index);
-@@ -235,6 +239,12 @@ const useNewConvo = (index = 0) => {
+@@ -262,6 +266,12 @@ const useNewConvo = (index = 0) => {
              endpoint: defaultEndpoint,
              models,
              defaultParamsEndpoint,
@@ -87,27 +61,69 @@ show a warning toast. A stale lastSelectedModel still falls back as before.
            if (hasExplicitChatProjectId) {
 --- a/client/src/locales/en/translation.json
 +++ b/client/src/locales/en/translation.json
-@@ -1886,6 +1886,7 @@
+@@ -2588,6 +2588,7 @@
    "com_ui_model_parameters_reset": "Model Parameters have been reset.",
    "com_ui_model_selected": "{{0}} selected",
    "com_ui_model_spec": "Model Spec",
 +  "com_ui_model_unavailable": "The model \"{{0}}\" is not available for this endpoint.",
-   "com_ui_more_count": "{{0}} more",
    "com_ui_more_info": "More info",
    "com_ui_more_options": "More options",
---- a/client/src/hooks/__tests__/useNewConvo.spec.ts
-+++ b/client/src/hooks/__tests__/useNewConvo.spec.ts
-@@ -101,7 +101,9 @@ jest.mock('../useChatBadges', () => ({ u
- jest.mock('../Agents', () => ({ useApplyModelSpecEffects: () => jest.fn() }));
- jest.mock('../Audio', () => ({ usePauseGlobalAudio: () => ({ pauseGlobalAudio: jest.fn() }) }));
- jest.mock('~/Providers', () => ({ useAgentsMapContext: () => ({}) }));
--jest.mock('~/hooks', () => ({ useHasAccess: () => true }));
-+jest.mock('~/hooks', () => ({ useHasAccess: () => true, useLocalize: () => (key: string) => key }));
-+jest.mock('@librechat/client', () => ({ useToastContext: () => ({ showToast: jest.fn() }) }));
-+jest.mock('~/common', () => ({ NotificationSeverity: { WARNING: 'warning' } }));
- jest.mock('~/store', () => ({
-   __esModule: true,
-   default: {
+   "com_ui_moved_to_position": "Moved to position {{0}} of {{1}}",
+--- a/client/src/utils/buildDefaultConvo.ts
++++ b/client/src/utils/buildDefaultConvo.ts
+@@ -15,12 +15,15 @@ const buildDefaultConvo = ({
+   endpoint = null,
+   lastConversationSetup,
+   defaultParamsEndpoint,
++  onModelUnavailable,
+ }: {
+   models?: string[];
+   conversation: TConversation;
+   endpoint?: EModelEndpoint | null;
+   lastConversationSetup: Partial<TConversation | TPreset> | null;
+   defaultParamsEndpoint?: string | null;
++  /** Called when the requested conversation/preset/spec model is not in the endpoint's model list */
++  onModelUnavailable?: (model: string, endpoint: string) => void;
+ }): TConversation => {
+   const { lastSelectedModel, lastSelectedTools } = getLocalStorageItems();
+   const endpointType = lastConversationSetup?.endpointType ?? conversation.endpointType;
+@@ -37,11 +40,32 @@ const buildDefaultConvo = ({
+   const presetMatches =
+     lastConversationSetup?.endpoint == null || lastConversationSetup.endpoint === endpoint;
+   const conversationMatches = conversation.endpoint == null || conversation.endpoint === endpoint;
+-  const model =
++  const requestedModel =
+     (presetMatches ? lastConversationSetup?.model : undefined) ??
+-    (conversationMatches ? conversation.model : undefined) ??
+-    (isAssistantsEndpoint(endpoint) ? undefined : lastSelectedModel?.[endpoint]);
+-  const possibleModels = model ? [model] : models;
++    (conversationMatches ? conversation.model : undefined);
++  const rememberedModel = isAssistantsEndpoint(endpoint) ? undefined : lastSelectedModel?.[endpoint];
++  const availableModels = Array.isArray(models) ? models : [];
++  const hasExplicitModel = typeof requestedModel === 'string' && requestedModel !== '';
++  const hasRememberedModel = typeof rememberedModel === 'string' && rememberedModel !== '';
++
++  let model: string | undefined;
++  let possibleModels: string[] | undefined;
++  if (hasExplicitModel) {
++    model = requestedModel;
++    possibleModels = [requestedModel];
++    if (availableModels.length > 0 && !availableModels.includes(requestedModel)) {
++      onModelUnavailable?.(requestedModel, endpoint);
++    }
++  } else if (hasRememberedModel) {
++    if (availableModels.length > 0 && !availableModels.includes(rememberedModel)) {
++      possibleModels = availableModels;
++    } else {
++      model = rememberedModel;
++      possibleModels = [rememberedModel];
++    }
++  } else {
++    possibleModels = models;
++  }
+ 
+   const convo = parseConvo({
+     endpoint: endpoint as EndpointSchemaKey,
 --- a/client/src/utils/__tests__/buildDefaultConvo.test.ts
 +++ b/client/src/utils/__tests__/buildDefaultConvo.test.ts
 @@ -1,6 +1,7 @@
@@ -118,8 +134,8 @@ show a warning toast. A stale lastSelectedModel still falls back as before.
  
  jest.mock('../localStorage', () => ({
    getLocalStorageItems: jest.fn(() => ({
-@@ -200,3 +201,52 @@ describe('buildDefaultConvo - defaultPar
-     });
+@@ -232,3 +233,52 @@ describe('selection independent of model
+     ).toBeUndefined();
    });
  });
 +

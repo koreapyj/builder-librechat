@@ -1,5 +1,5 @@
 diff --git a/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs b/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs
-index c8f97fe..7629095
+index 00f86e0..c726cb3
 --- a/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs
 @@ -1275,10 +1275,19 @@ function createPruneMessages(factoryParams) {
@@ -23,7 +23,7 @@ index c8f97fe..7629095
  				cumulativeRawSent += rawSentThisTurn;
  				cumulativeProviderReported += providerMessageTokens;
 diff --git a/node_modules/@librechat/agents/dist/esm/messages/prune.mjs b/node_modules/@librechat/agents/dist/esm/messages/prune.mjs
-index c3771eb..2d8c743
+index 5708f46..17bb6e7
 --- a/node_modules/@librechat/agents/dist/esm/messages/prune.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/messages/prune.mjs
 @@ -1275,10 +1275,19 @@ function createPruneMessages(factoryParams) {

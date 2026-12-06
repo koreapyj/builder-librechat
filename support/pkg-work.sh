@@ -18,7 +18,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-NODE_IMAGE="${NODE_IMAGE:-node:24.16.0-alpine}"
+NODE_IMAGE="${NODE_IMAGE:-node:24.22.3-alpine}"
 PATCH_PACKAGE="${PATCH_PACKAGE:-patch-package@8.0.1}"
 
 use_docker=0
