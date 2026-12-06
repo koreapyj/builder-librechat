@@ -7,7 +7,7 @@ ratio 0.05) and pass reserveRatio 0 to the library.
 
 --- a/packages/api/src/agents/run.ts
 +++ b/packages/api/src/agents/run.ts
-@@ -422,6 +422,7 @@ type RunAgent = Omit<Agent, 'tools'> & {
+@@ -479,6 +479,7 @@ type RunAgent = Omit<Agent, 'tools'> & {
    azureOptions?: t.AzureOptions;
    tools?: GenericTool[];
    maxContextTokens?: number;
@@ -15,7 +15,7 @@ ratio 0.05) and pass reserveRatio 0 to the library.
    /** Pre-ratio context budget from initializeAgent. */
    baseContextTokens?: number;
    useLegacyContent?: boolean;
-@@ -1492,20 +1493,30 @@ function shapeSummarizationConfig(
+@@ -1676,20 +1677,30 @@ function shapeSummarizationConfig(
   */
  const MIN_SUMMARIZATION_CONTEXT_TOKENS = 1024;
  
@@ -51,7 +51,7 @@ ratio 0.05) and pass reserveRatio 0 to the library.
  }
  
  type CallbackClientOptions = {
-@@ -2520,6 +2531,7 @@ export async function createRun({
+@@ -2779,6 +2790,7 @@ export async function createRun({
        summarization.reserveRatio,
        agent.baseContextTokens,
        agent.maxContextTokens,
@@ -59,7 +59,7 @@ ratio 0.05) and pass reserveRatio 0 to the library.
      );
  
      const summarizationViable =
-@@ -2554,7 +2566,8 @@ export async function createRun({
+@@ -2818,7 +2830,8 @@ export async function createRun({
        discoveredTools:
          !isSubagent && discoveredTools.size > 0 ? Array.from(discoveredTools) : undefined,
        summarizationEnabled: summarization.enabled && summarizationViable,
@@ -71,7 +71,7 @@ ratio 0.05) and pass reserveRatio 0 to the library.
        contextPruningConfig: summarization.contextPruning,
 --- a/packages/api/src/agents/initialize.ts
 +++ b/packages/api/src/agents/initialize.ts
-@@ -626,6 +626,8 @@ export type InitializedAgent = Agent & {
+@@ -783,6 +783,8 @@ export type InitializedAgent = Agent & {
    toolContextMap: Record<string, unknown>;
    dynamicToolContextMap?: Record<string, unknown>;
    maxContextTokens: number;
@@ -80,18 +80,20 @@ ratio 0.05) and pass reserveRatio 0 to the library.
    /** Pre-ratio context budget (agentMaxContextNum - maxOutputTokensNum). Used by createRun to apply a configurable reserve ratio. */
    baseContextTokens?: number;
    useLegacyContent: boolean;
-@@ -2543,6 +2545,8 @@ export async function initializeAgent(
+@@ -2963,6 +2965,10 @@ export async function initializeAgent(
        maxContextTokens != null && maxContextTokens > 0
-         ? maxContextTokens
+         ? Math.min(maxContextTokens, sharedInputLimit)
          : Math.max(1024, Math.round(baseContextTokens * (1 - DEFAULT_RESERVE_RATIO))),
 +    userMaxContextTokens:
-+      maxContextTokens != null && maxContextTokens > 0 ? maxContextTokens : undefined,
++      maxContextTokens != null && maxContextTokens > 0
++        ? Math.min(maxContextTokens, sharedInputLimit)
++        : undefined,
      primedCodeFiles,
+     codeContextEntries,
      endpointTokenConfig: options.endpointTokenConfig,
-   };
 --- a/packages/api/src/agents/__tests__/run-summarization.test.ts
 +++ b/packages/api/src/agents/__tests__/run-summarization.test.ts
-@@ -556,35 +556,75 @@ describe('reserveRatio', () => {
+@@ -571,35 +571,75 @@ describe('reserveRatio', () => {
  
    it('never exceeds user-configured maxContextTokens even when ratio computes higher', async () => {
      const agents = await callAndCapture({
@@ -174,7 +176,7 @@ ratio 0.05) and pass reserveRatio 0 to the library.
    });
  
    it('falls back to maxContextTokens when baseContextTokens is undefined', async () => {
-@@ -729,7 +769,8 @@ describe('summarizationConfig field pass
+@@ -744,7 +784,8 @@ describe('summarizationConfig field pass
      expect(config.parameters).toEqual({ temperature: 0.2 });
      expect(config.prompt).toBe('Summarize this conversation');
      expect(config.updatePrompt).toBe('Update the existing summary with new messages');
@@ -184,7 +186,7 @@ ratio 0.05) and pass reserveRatio 0 to the library.
      expect(config.maxSummaryTokens).toBe(4096);
      expect(config.retainRecent).toEqual({ turns: 5, tokens: 40000 });
    });
-@@ -2045,8 +2086,18 @@ describe('multi-agent + per-agent overri
+@@ -2924,8 +2965,18 @@ describe('multi-agent + per-agent overri
    it('different agents get different effectiveMaxContextTokens', async () => {
      const agents = await callAndCapture({
        agents: [

@@ -1,8 +1,8 @@
 diff --git a/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs b/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
-index 27f1361..e0284a1
+index cfe8d67..7e7f96f
 --- a/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
-@@ -1561,7 +1561,8 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -1607,7 +1607,8 @@ var StandardGraph = class StandardGraph extends Graph {
  				}
  				const beforeHandoffCue = transformed;
  				transformed = trackProviderMessageOrigins(beforeHandoffCue, require_handoffCue.appendInstructionlessHandoffCue(beforeHandoffCue, callConfig));
@@ -27,10 +27,10 @@ index 29e8a77..edab2f4
  	const request = {
  		model,
 diff --git a/node_modules/@librechat/agents/dist/cjs/tools/ToolNode.cjs b/node_modules/@librechat/agents/dist/cjs/tools/ToolNode.cjs
-index 21030d9..fe0c924
+index f2b79c7..05497a9
 --- a/node_modules/@librechat/agents/dist/cjs/tools/ToolNode.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/tools/ToolNode.cjs
-@@ -2379,8 +2379,10 @@ var ToolNode = class extends require_run.RunnableCallable {
+@@ -2457,8 +2457,10 @@ var ToolNode = class extends require_run.RunnableCallable {
  	}
  };
  function areToolCallsInvoked(message, invokedToolIds) {
@@ -44,10 +44,10 @@ index 21030d9..fe0c924
  function sanitizeInvalidToolUseBlocks(content, promotedCalls) {
  	if (!Array.isArray(content)) return content;
 diff --git a/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs b/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
-index 6f7f188..c95f8ea
+index 40159fc..e7b17b7
 --- a/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
-@@ -1561,7 +1561,8 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -1607,7 +1607,8 @@ var StandardGraph = class StandardGraph extends Graph {
  				}
  				const beforeHandoffCue = transformed;
  				transformed = trackProviderMessageOrigins(beforeHandoffCue, appendInstructionlessHandoffCue(beforeHandoffCue, callConfig));
@@ -72,10 +72,10 @@ index 788b5b5..a166dcb
  	const request = {
  		model,
 diff --git a/node_modules/@librechat/agents/dist/esm/tools/ToolNode.mjs b/node_modules/@librechat/agents/dist/esm/tools/ToolNode.mjs
-index 912629e..74468d3
+index 8826170..f9c6f5e
 --- a/node_modules/@librechat/agents/dist/esm/tools/ToolNode.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/tools/ToolNode.mjs
-@@ -2378,8 +2378,10 @@ var ToolNode = class extends RunnableCallable {
+@@ -2456,8 +2456,10 @@ var ToolNode = class extends RunnableCallable {
  	}
  };
  function areToolCallsInvoked(message, invokedToolIds) {

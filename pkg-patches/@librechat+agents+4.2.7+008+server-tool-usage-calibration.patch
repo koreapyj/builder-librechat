@@ -1,8 +1,8 @@
 diff --git a/node_modules/@librechat/agents/dist/cjs/agents/AgentContext.cjs b/node_modules/@librechat/agents/dist/cjs/agents/AgentContext.cjs
-index 79ea524..2578977
+index 9dfd62c..7ad7410
 --- a/node_modules/@librechat/agents/dist/cjs/agents/AgentContext.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/agents/AgentContext.cjs
-@@ -478,6 +478,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
+@@ -485,6 +485,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
  		this.lastToken = void 0;
  		this.indexTokenCountMap = { ...this.baseIndexTokenCountMap };
  		this.currentUsage = void 0;
@@ -10,7 +10,7 @@ index 79ea524..2578977
  		this.pruneMessages = void 0;
  		this.clearProviderProjection(false);
  		this.lastStreamCall = void 0;
-@@ -621,6 +622,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
+@@ -628,6 +629,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
  		this.baseIndexTokenCountMap = { ...newTokenMap };
  		this._lastSummarizationMsgCount = Object.keys(newTokenMap).length;
  		this.currentUsage = void 0;
@@ -19,10 +19,10 @@ index 79ea524..2578977
  		this.totalTokensFresh = false;
  	}
 diff --git a/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs b/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
-index e0284a1..0a8130d
+index 7e7f96f..bdb51d1
 --- a/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
-@@ -1265,6 +1265,14 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -1306,6 +1306,14 @@ var StandardGraph = class StandardGraph extends Graph {
  	setSubagentModelOverride(model) {
  		this.subagentModelOverride = model;
  	}
@@ -37,7 +37,7 @@ index e0284a1..0a8130d
  	getUsageMetadata(finalMessage) {
  		if (finalMessage && "usage_metadata" in finalMessage && finalMessage.usage_metadata != null) return finalMessage.usage_metadata;
  	}
-@@ -1392,6 +1400,7 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -1435,6 +1443,7 @@ var StandardGraph = class StandardGraph extends Graph {
  					canonicalPrefixStable: true,
  					usageMetadata: agentContext.currentUsage,
  					lastCallUsage: agentContext.lastCallUsage,
@@ -45,7 +45,7 @@ index e0284a1..0a8130d
  					totalTokensFresh: agentContext.totalTokensFresh
  				});
  				prunedOriginalToolContent = newOriginalToolContent;
-@@ -2071,6 +2080,7 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -2125,6 +2134,7 @@ var StandardGraph = class StandardGraph extends Graph {
  			}
  			const invokeElapsed = ((Date.now() - invokeStart) / 1e3).toFixed(2);
  			agentContext.currentUsage = this.getUsageMetadata(result.messages?.[0]);
@@ -67,7 +67,7 @@ index 1ff537d..424f50e
  		const usageMetadata = (deltaUsage.input_tokens != null || deltaUsage.cache_creation_input_tokens != null || deltaUsage.cache_read_input_tokens != null ? getAnthropicUsageMetadata(deltaUsage) : void 0) ?? {
  			input_tokens: 0,
 diff --git a/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs b/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs
-index 7629095..ecd5ed2
+index c726cb3..da4a649
 --- a/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/messages/prune.cjs
 @@ -1094,6 +1094,10 @@ function preFlightTruncateToolCallInputs(params) {
@@ -109,10 +109,10 @@ index 7629095..ecd5ed2
  			let calibrationSkipReason;
  			if (rawSentThisTurn <= 0) calibrationSkipReason = "no_sent_messages";
 diff --git a/node_modules/@librechat/agents/dist/esm/agents/AgentContext.mjs b/node_modules/@librechat/agents/dist/esm/agents/AgentContext.mjs
-index 1475728..73b9945
+index 7aac11e..ec8043d
 --- a/node_modules/@librechat/agents/dist/esm/agents/AgentContext.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/agents/AgentContext.mjs
-@@ -478,6 +478,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
+@@ -485,6 +485,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
  		this.lastToken = void 0;
  		this.indexTokenCountMap = { ...this.baseIndexTokenCountMap };
  		this.currentUsage = void 0;
@@ -120,7 +120,7 @@ index 1475728..73b9945
  		this.pruneMessages = void 0;
  		this.clearProviderProjection(false);
  		this.lastStreamCall = void 0;
-@@ -621,6 +622,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
+@@ -628,6 +629,7 @@ The following tools are available exclusively through ${programmaticRunnerNames}
  		this.baseIndexTokenCountMap = { ...newTokenMap };
  		this._lastSummarizationMsgCount = Object.keys(newTokenMap).length;
  		this.currentUsage = void 0;
@@ -129,10 +129,10 @@ index 1475728..73b9945
  		this.totalTokensFresh = false;
  	}
 diff --git a/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs b/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
-index c95f8ea..cd9b26c
+index e7b17b7..995d184
 --- a/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
-@@ -1265,6 +1265,14 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -1306,6 +1306,14 @@ var StandardGraph = class StandardGraph extends Graph {
  	setSubagentModelOverride(model) {
  		this.subagentModelOverride = model;
  	}
@@ -147,7 +147,7 @@ index c95f8ea..cd9b26c
  	getUsageMetadata(finalMessage) {
  		if (finalMessage && "usage_metadata" in finalMessage && finalMessage.usage_metadata != null) return finalMessage.usage_metadata;
  	}
-@@ -1392,6 +1400,7 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -1435,6 +1443,7 @@ var StandardGraph = class StandardGraph extends Graph {
  					canonicalPrefixStable: true,
  					usageMetadata: agentContext.currentUsage,
  					lastCallUsage: agentContext.lastCallUsage,
@@ -155,7 +155,7 @@ index c95f8ea..cd9b26c
  					totalTokensFresh: agentContext.totalTokensFresh
  				});
  				prunedOriginalToolContent = newOriginalToolContent;
-@@ -2071,6 +2080,7 @@ var StandardGraph = class StandardGraph extends Graph {
+@@ -2125,6 +2134,7 @@ var StandardGraph = class StandardGraph extends Graph {
  			}
  			const invokeElapsed = ((Date.now() - invokeStart) / 1e3).toFixed(2);
  			agentContext.currentUsage = this.getUsageMetadata(result.messages?.[0]);
@@ -177,7 +177,7 @@ index 0aa6129..b896e06
  		const usageMetadata = (deltaUsage.input_tokens != null || deltaUsage.cache_creation_input_tokens != null || deltaUsage.cache_read_input_tokens != null ? getAnthropicUsageMetadata(deltaUsage) : void 0) ?? {
  			input_tokens: 0,
 diff --git a/node_modules/@librechat/agents/dist/esm/messages/prune.mjs b/node_modules/@librechat/agents/dist/esm/messages/prune.mjs
-index 2d8c743..20638b2
+index 17bb6e7..f389987
 --- a/node_modules/@librechat/agents/dist/esm/messages/prune.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/messages/prune.mjs
 @@ -1094,6 +1094,10 @@ function preFlightTruncateToolCallInputs(params) {

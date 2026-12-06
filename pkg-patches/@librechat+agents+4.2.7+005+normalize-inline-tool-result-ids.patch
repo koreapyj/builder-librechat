@@ -1,8 +1,8 @@
 diff --git a/node_modules/@librechat/agents/dist/cjs/messages/format.cjs b/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
-index 17d6885..d262a4e
+index a6fc1a3..9624d0a
 --- a/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
-@@ -858,7 +858,7 @@ function formatAssistantMessage(message, options) {
+@@ -859,7 +859,7 @@ function formatAssistantMessage(message, options) {
  					lastAIMessage.tool_calls.push(tool_call);
  				}
  				appendFormattedMessage(withMessageRole(new _langchain_core_messages.ToolMessage({
@@ -12,10 +12,10 @@ index 17d6885..d262a4e
  					content: formatToolCallOutput(output)
  				}), "tool"), "tool", sourcePartIndices);
 diff --git a/node_modules/@librechat/agents/dist/esm/messages/format.mjs b/node_modules/@librechat/agents/dist/esm/messages/format.mjs
-index 145bdde..86b0223
+index be19df7..f7edfa0
 --- a/node_modules/@librechat/agents/dist/esm/messages/format.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/messages/format.mjs
-@@ -858,7 +858,7 @@ function formatAssistantMessage(message, options) {
+@@ -859,7 +859,7 @@ function formatAssistantMessage(message, options) {
  					lastAIMessage.tool_calls.push(tool_call);
  				}
  				appendFormattedMessage(withMessageRole(new ToolMessage({

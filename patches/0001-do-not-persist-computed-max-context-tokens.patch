@@ -7,7 +7,7 @@ Only the user/spec value (carried by runOptions) is persisted now.
 
 --- a/api/server/controllers/agents/client.js
 +++ b/api/server/controllers/agents/client.js
-@@ -1961,7 +1961,6 @@ class AgentClient extends BaseClient {
+@@ -2021,7 +2021,6 @@ class AgentClient extends BaseClient {
            modelLabel: this.options.modelLabel,
            resendFiles: this.options.resendFiles,
            imageDetail: this.options.imageDetail,
@@ -17,7 +17,7 @@ Only the user/spec value (carried by runOptions) is persisted now.
          },
 --- a/api/server/controllers/agents/client.test.js
 +++ b/api/server/controllers/agents/client.test.js
-@@ -126,6 +126,32 @@ describe('AgentClient code approval pers
+@@ -215,6 +215,32 @@ describe('AgentClient code approval pers
      expect(saveOptions).not.toHaveProperty('codeWorkspaces');
    });
  

@@ -1,8 +1,8 @@
 diff --git a/node_modules/@librechat/agents/dist/cjs/messages/format.cjs b/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
-index 8d85651..17d6885
+index ea95026..a6fc1a3
 --- a/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
 +++ b/node_modules/@librechat/agents/dist/cjs/messages/format.cjs
-@@ -904,8 +904,10 @@ function formatAssistantMessage(message, options) {
+@@ -905,8 +905,10 @@ function formatAssistantMessage(message, options) {
  	}
  	if (hasReasoning && currentContent.length > 0) {
  		let content = "";
@@ -15,10 +15,10 @@ index 8d85651..17d6885
  				return finalizeFormattedMessages();
  			}
 diff --git a/node_modules/@librechat/agents/dist/esm/messages/format.mjs b/node_modules/@librechat/agents/dist/esm/messages/format.mjs
-index 0b4cff5..145bdde
+index 35d712c..be19df7
 --- a/node_modules/@librechat/agents/dist/esm/messages/format.mjs
 +++ b/node_modules/@librechat/agents/dist/esm/messages/format.mjs
-@@ -904,8 +904,10 @@ function formatAssistantMessage(message, options) {
+@@ -905,8 +905,10 @@ function formatAssistantMessage(message, options) {
  	}
  	if (hasReasoning && currentContent.length > 0) {
  		let content = "";
