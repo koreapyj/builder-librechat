@@ -9,7 +9,7 @@ this function with the stored file record, so both get the title.
 
 --- a/packages/api/src/files/encode/document.ts
 +++ b/packages/api/src/files/encode/document.ts
-@@ -82,7 +82,9 @@ function formatDocumentBlock(
+@@ -199,7 +199,9 @@ function formatDocumentBlock(
        citations: { enabled: true },
      };
  
