@@ -1,6 +1,7 @@
 0001-do-not-persist-computed-max-context-tokens.patch
 0002-apply-reserve-ratio-once.patch
 0003-anthropic-provider-model-fetch.patch
+0004-anthropic-document-title.patch
 6001-pass-anthropic-provider-to-history-formatter.patch
 6002-calibration-token-count-tests.patch
 6003-server-tool-context-first-iteration.patch

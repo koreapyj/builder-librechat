@@ -1,0 +1,21 @@
+Set title on Anthropic document blocks
+
+formatDocumentBlock built Anthropic document blocks with only `context`, so
+Claude's document citations (page_location etc.) came back with
+`document_title: null` and the citation UI could not show the file name.
+When a filename is known, also set `title` to it. Other providers' blocks
+are unchanged. Both current-turn and history (resendFiles) attachments reach
+this function with the stored file record, so both get the title.
+
+--- a/packages/api/src/files/encode/document.ts
++++ b/packages/api/src/files/encode/document.ts
+@@ -82,7 +82,9 @@ function formatDocumentBlock(
+       citations: { enabled: true },
+     };
+ 
++    /* `title` is what Claude echoes back as a citation's `document_title`. */
+     if (filename) {
++      document.title = filename;
+       document.context = `File: "${filename}"`;
+     }
+ 
