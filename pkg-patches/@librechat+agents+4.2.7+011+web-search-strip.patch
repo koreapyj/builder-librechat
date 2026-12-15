@@ -1,0 +1,634 @@
+diff --git a/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs b/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
+index bdb51d1..824ab48
+--- a/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
++++ b/node_modules/@librechat/agents/dist/cjs/graphs/Graph.cjs
+@@ -58,6 +58,7 @@ const require_SubagentExecutor = require("../tools/subagent/SubagentExecutor.cjs
+ require("../tools/subagent/index.cjs");
+ const require_contextOverflowRecovery = require("../llm/contextOverflowRecovery.cjs");
+ const require_prepareProviderRequest = require("../llm/prepareProviderRequest.cjs");
++const require_errors = require("../utils/errors.cjs");
+ const require_truncation$1 = require("../llm/truncation.cjs");
+ const require_init = require("../llm/init.cjs");
+ const require_invoke = require("../llm/invoke.cjs");
+@@ -1860,17 +1861,41 @@ var StandardGraph = class StandardGraph extends Graph {
+ 					const preInvokeTrip = this.resolveTrippedBreakerReason(attemptBreaker.signal);
+ 					if (preInvokeTrip != null) throw preInvokeTrip;
+ 				}
+-				result = await require_langfuseRuntimeScope.withLangfuseRuntimeScope(require_langfuseRuntimeScope.resolveLangfuseRuntimeScope({
++				// builder-librechat: web-search-strip -- one retry with the history's web search blocks as plain text.
++				const builderInvokePrepared = (request) => require_langfuseRuntimeScope.withLangfuseRuntimeScope(require_langfuseRuntimeScope.resolveLangfuseRuntimeScope({
+ 					runLangfuse: this.langfuse,
+ 					langfuseOverlay: agentContext.langfuse,
+ 					traceAnchor: this.langfuseTraceAnchor,
+ 					runId: this.langfuseScopeRunId,
+ 					agentId
+ 				}), () => require_invoke.attemptInvoke({
+-					request: preparedRequest,
++					request,
+ 					context: this,
+ 					preemptAgentId: agentId
+ 				}, invokeConfig));
++				try {
++					result = await builderInvokePrepared(preparedRequest);
++				} catch (builderInvokeError) {
++					if (preparedRequest.builderWebSearchStrip != null || !require_errors.isUndecryptableWebSearchHistoryError(builderInvokeError) || this.resolveTrippedBreakerReason(attemptBreaker.signal) != null) throw builderInvokeError;
++					const builderRetryRequest = require_prepareProviderRequest.prepareProviderRequest({
++						model: this.overrideModel ?? model,
++						messages: beforeFinalProviderProjection,
++						provider: agentContext.provider,
++						context: this,
++						config,
++						maxToolResultChars: maxProviderToolResultChars,
++						toolHistory,
++						measure: (preparedMessages) => measureProviderPayload(trackProviderMessageOrigins(beforeFinalProviderProjection, preparedMessages)),
++						builderWebSearchStrip: true
++					});
++					if (builderRetryRequest.builderWebSearchStrip == null) throw builderInvokeError;
++					require_prepareProviderRequest.builderMarkWebSearchStrip(config);
++					clearCurrentDeltaStepMarkers({
++						graph: this,
++						metadata
++					});
++					result = await builderInvokePrepared(builderRetryRequest);
++				}
+ 			} catch (primaryError) {
+ 				clearCurrentDeltaStepMarkers({
+ 					graph: this,
+diff --git a/node_modules/@librechat/agents/dist/cjs/llm/prepareProviderRequest.cjs b/node_modules/@librechat/agents/dist/cjs/llm/prepareProviderRequest.cjs
+index 5a77930..732ed50
+--- a/node_modules/@librechat/agents/dist/cjs/llm/prepareProviderRequest.cjs
++++ b/node_modules/@librechat/agents/dist/cjs/llm/prepareProviderRequest.cjs
+@@ -10,6 +10,7 @@ const require_handoffCue = require("../messages/handoffCue.cjs");
+ const require_alternation = require("../messages/alternation.cjs");
+ require("../messages/index.cjs");
+ const require_toolOutputReferences = require("../tools/toolOutputReferences.cjs");
++const require_events = require("../utils/events.cjs");
+ let node_buffer = require("node:buffer");
+ //#region src/llm/prepareProviderRequest.ts
+ const preparedProviderRequestBrand = Symbol("PreparedProviderRequest");
+@@ -232,6 +233,155 @@ function builderProjectAnthropicShapes(messages) {
+ 	}
+ 	return projected == null ? messages : projected.filter((message) => message !== void 0);
+ }
++// builder-librechat: web-search-strip -- when the API can no longer decrypt the web search blocks kept in the
++// history, send plain-text stand-ins instead. Only the outgoing copy is changed; stored messages are untouched.
++const BUILDER_WEB_SEARCH_STRIP_MAX_CONVERSATIONS = 2e3;
++const builderWebSearchStripConversations = /* @__PURE__ */ new Map();
++function builderWebSearchStripConversationId(config) {
++	const id = config?.configurable?.thread_id;
++	return typeof id === "string" && id !== "" ? id : void 0;
++}
++/** Remembers (in process memory, LRU-bounded) that this conversation's later requests must be stripped up front. */
++function builderMarkWebSearchStrip(config) {
++	const id = builderWebSearchStripConversationId(config);
++	if (id == null) return false;
++	builderWebSearchStripConversations.delete(id);
++	builderWebSearchStripConversations.set(id, true);
++	while (builderWebSearchStripConversations.size > BUILDER_WEB_SEARCH_STRIP_MAX_CONVERSATIONS) builderWebSearchStripConversations.delete(builderWebSearchStripConversations.keys().next().value);
++	return true;
++}
++function builderIsWebSearchStripMarked(config) {
++	const id = builderWebSearchStripConversationId(config);
++	if (id == null || !builderWebSearchStripConversations.has(id)) return false;
++	builderWebSearchStripConversations.delete(id);
++	builderWebSearchStripConversations.set(id, true);
++	return true;
++}
++function builderIsWebSearchUseBlock(block) {
++	if (block.type === "server_tool_use") return block.name === "web_search";
++	return typeof block.id === "string" && block.id.startsWith("srvtoolu_") && "name" in block && (block.name ?? "web_search") === "web_search";
++}
++function builderIsWebSearchResultBlock(block) {
++	if (block.type === "web_search_tool_result") return true;
++	if (typeof block.type === "string" && block.type.endsWith("_tool_result")) return false;
++	if (typeof block.tool_use_id !== "string" || !block.tool_use_id.startsWith("srvtoolu_") || !("content" in block)) return false;
++	return Array.isArray(block.content) || block.content != null && typeof block.content === "object" && block.content.type === "web_search_tool_result_error";
++}
++function builderWebSearchQuery(block) {
++	let input = block.input ?? block.args;
++	if (typeof input === "string") try {
++		input = JSON.parse(input);
++	} catch {
++		return;
++	}
++	const query = input != null && typeof input === "object" ? input.query : void 0;
++	return typeof query === "string" && query.trim() !== "" ? query : void 0;
++}
++function builderPlainField(value) {
++	return typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
++}
++function builderWebSearchResultText(block, query) {
++	const content = block.content;
++	if (!Array.isArray(content)) {
++		const code = content != null && typeof content === "object" ? builderPlainField(content.error_code) : void 0;
++		return `[Web search failed: ${code ?? "unknown"}]`;
++	}
++	const lines = ["[Web search results: page contents were removed because they can no longer be decrypted. Titles and URLs are kept.]"];
++	if (query != null) lines.push(`Query: ${query}`);
++	for (const result of content) {
++		if (result == null || typeof result !== "object") continue;
++		const fields = [
++			builderPlainField(result.title),
++			builderPlainField(result.url),
++			builderPlainField(result.page_age)
++		].filter((field) => field != null);
++		if (fields.length > 0) lines.push(`- ${fields.join(" | ")}`);
++	}
++	return lines.join("\n");
++}
++function builderWebSearchSourcesText(citations) {
++	const seen = /* @__PURE__ */ new Set();
++	const lines = [];
++	for (const citation of citations) {
++		const url = builderPlainField(citation.url);
++		const title = builderPlainField(citation.title);
++		const citedText = builderPlainField(citation.cited_text);
++		const key = `${url ?? ""}\u0000${citedText ?? ""}`;
++		if (seen.has(key)) continue;
++		seen.add(key);
++		if (citedText != null) lines.push(citedText.split(/\r?\n/).map((line) => `> ${line}`).join("\n"));
++		if (title != null && url != null) lines.push(`— ${title} (${url})`);
++		else if (title != null || url != null) lines.push(`— ${title ?? url}`);
++	}
++	if (lines.length === 0) return "";
++	return `\n\n[Sources for the text above (from web search; quoted passages kept as plain text):]\n${lines.join("\n")}`;
++}
++function builderStripWebSearchHistory(messages) {
++	const stats = {
++		searchCalls: 0,
++		resultBlocks: 0,
++		citations: 0
++	};
++	const queries = /* @__PURE__ */ new Map();
++	let stripped;
++	for (let i = 0; i < messages.length; i++) {
++		const message = messages[i];
++		if (message == null || typeof message.getType !== "function" || message.getType() !== "ai" || !Array.isArray(message.content)) continue;
++		let changed = false;
++		const content = [];
++		for (const block of message.content) {
++			if (block == null || typeof block !== "object") {
++				content.push(block);
++				continue;
++			}
++			if (builderIsWebSearchUseBlock(block)) {
++				changed = true;
++				stats.searchCalls++;
++				const query = builderWebSearchQuery(block);
++				if (query != null && typeof block.id === "string") queries.set(block.id, query);
++				continue;
++			}
++			if (builderIsWebSearchResultBlock(block)) {
++				changed = true;
++				stats.resultBlocks++;
++				content.push({
++					type: "text",
++					text: builderWebSearchResultText(block, queries.get(block.tool_use_id)),
++					..."cache_control" in block && block.cache_control != null ? { cache_control: block.cache_control } : {}
++				});
++				continue;
++			}
++			if ((block.type === "text" || block.type === "text_delta") && Array.isArray(block.citations)) {
++				const removed = block.citations.filter((citation) => citation != null && citation.type === "web_search_result_location");
++				if (removed.length > 0) {
++					changed = true;
++					stats.citations += removed.length;
++					const kept = block.citations.filter((citation) => !(citation != null && citation.type === "web_search_result_location"));
++					const { citations: _citations, ...rest } = block;
++					content.push({
++						...rest,
++						text: `${typeof block.text === "string" ? block.text : ""}${builderWebSearchSourcesText(removed)}`,
++						...kept.length > 0 ? { citations: kept } : {}
++					});
++					continue;
++				}
++			}
++			content.push(block);
++		}
++		if (!changed) continue;
++		if (content.length === 0) content.push({
++			type: "text",
++			text: "[Web search removed]"
++		});
++		stripped ??= [...messages];
++		stripped[i] = require_cache.cloneMessage(message, content);
++	}
++	return {
++		messages: stripped ?? messages,
++		changed: stripped != null,
++		stats
++	};
++}
+ function projectMessagesForProviderMode({ messages, provider, maxToolResultChars, toolHistory }, projectionMode) {
+ 	const providerFamily = require_providerRegistry.getProviderFamily(provider);
+ 	const nativeOpenAIResponses = projectionMode === "openai-responses";
+@@ -255,7 +405,28 @@ function resolveServingModelId(model) {
+ 		current = wrapper.bound ?? wrapper.last ?? (Array.isArray(wrapper.steps) ? wrapper.steps[wrapper.steps.length - 1] : void 0);
+ 	}
+ }
+-function prepareProviderRequest({ model, messages, provider, context, config, maxToolResultChars, measure, toolHistory = require_toolHistoryProjection.createToolHistoryPreparation() }) {
++function prepareProviderRequest({ model, messages, provider, context, config, maxToolResultChars, measure, builderWebSearchStrip, toolHistory = require_toolHistoryProjection.createToolHistoryPreparation() }) {
++	// builder-librechat: web-search-strip -- "retry" is forced by the caller after the 400; "proactive" covers every later
++	// request of a conversation that already needed the retry.
++	let builderWebSearchStripInfo;
++	if (provider === "anthropic" || require_providerRegistry.getProviderFamily(provider) === "anthropic") {
++		const mode = builderWebSearchStrip === true ? "retry" : builderIsWebSearchStripMarked(config) ? "proactive" : void 0;
++		if (mode != null) {
++			const stripped = builderStripWebSearchHistory(messages);
++			if (stripped.changed) {
++				messages = stripped.messages;
++				builderWebSearchStripInfo = Object.freeze({
++					mode,
++					...stripped.stats
++				});
++				require_events.emitAgentLog(config, "warn", "graph", mode === "retry" ? "Undecryptable web search history replaced with plain text; retrying the request" : "Undecryptable web search history replaced with plain text before sending", {
++					mode,
++					...stripped.stats,
++					conversationId: builderWebSearchStripConversationId(config)
++				}, { runId: context?.runId });
++			}
++		}
++	}
+ 	const projectionMode = resolveProviderMessageProjectionMode(model, provider, config);
+ 	const projected = projectMessagesForProviderMode({
+ 		model,
+@@ -280,7 +451,8 @@ function prepareProviderRequest({ model, messages, provider, context, config, ma
+ 		provider,
+ 		projectionMode,
+ 		messages: preparedMessages,
+-		measurement: measure?.(preparedMessages)
++		measurement: measure?.(preparedMessages),
++		builderWebSearchStrip: builderWebSearchStripInfo
+ 	};
+ 	Object.defineProperty(request, preparedProviderRequestBrand, {
+ 		value: true,
+@@ -296,6 +468,8 @@ function assertPreparedProviderRequestFor(request, model, provider, config) {
+ }
+ //#endregion
+ exports.assertPreparedProviderRequestFor = assertPreparedProviderRequestFor;
++exports.builderMarkWebSearchStrip = builderMarkWebSearchStrip;
++exports.builderStripWebSearchHistory = builderStripWebSearchHistory;
+ exports.prepareProviderRequest = prepareProviderRequest;
+ exports.resolveServingModelId = resolveServingModelId;
+ exports.usesNativeOpenAIResponses = usesNativeOpenAIResponses;
+diff --git a/node_modules/@librechat/agents/dist/cjs/utils/errors.cjs b/node_modules/@librechat/agents/dist/cjs/utils/errors.cjs
+index 7188203..655ab66
+--- a/node_modules/@librechat/agents/dist/cjs/utils/errors.cjs
++++ b/node_modules/@librechat/agents/dist/cjs/utils/errors.cjs
+@@ -217,11 +217,39 @@ function isLikelyContextOverflowError(error, context) {
+ 	if (NON_RECOVERABLE_RE.test(haystack)) return false;
+ 	return CONTEXT_OVERFLOW_HINT_RE.test(haystack);
+ }
++// builder-librechat: web-search-strip -- a 400 caused by web search blocks in the history that the API can no longer decrypt.
++const BUILDER_UNDECRYPTABLE_WEB_SEARCH_PHRASES = [
++	"invalid encrypted_content in search_result block",
++	"invalid encrypted_index in text block",
++	"failed to decrypt web search result content"
++];
++function builderErrorStatus(error, depth = 0) {
++	const record = asRecord(error);
++	if (record == null || depth > MAX_CAUSE_DEPTH) return;
++	for (const value of [record.status, record.statusCode]) {
++		if (typeof value === "number") return value;
++		if (typeof value === "string" && /^\d{3}$/.test(value)) return Number(value);
++	}
++	for (const nested of [
++		record.response,
++		record.cause,
++		record.error
++	]) {
++		const status = builderErrorStatus(nested, depth + 1);
++		if (status != null) return status;
++	}
++}
++function isUndecryptableWebSearchHistoryError(error) {
++	if (builderErrorStatus(error) !== 400) return false;
++	const text = collectErrorText(error).toLowerCase().replace(/`/g, "");
++	return BUILDER_UNDECRYPTABLE_WEB_SEARCH_PHRASES.some((phrase) => text.includes(phrase));
++}
+ //#endregion
+ exports.extractErrorMessage = extractErrorMessage;
+ exports.getContextOverflowInfo = getContextOverflowInfo;
+ exports.isContextOverflowError = isContextOverflowError;
+ exports.isLikelyContextOverflowError = isLikelyContextOverflowError;
+ exports.isProviderCancellation = isProviderCancellation;
++exports.isUndecryptableWebSearchHistoryError = isUndecryptableWebSearchHistoryError;
+ 
+ //# sourceMappingURL=errors.cjs.map
+\ No newline at end of file
+diff --git a/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs b/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
+index 995d184..81c03ed
+--- a/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
++++ b/node_modules/@librechat/agents/dist/esm/graphs/Graph.mjs
+@@ -57,7 +57,8 @@ import { isGraphSubagentConfig, normalizeSubagentConfigEntries } from "../tools/
+ import { DEFAULT_SUBAGENT_DESCRIPTION, SubagentExecutor } from "../tools/subagent/SubagentExecutor.mjs";
+ import "../tools/subagent/index.mjs";
+ import { getBlindRecoveryBudget, planContextOverflowRecovery, translateRecoveryBudget } from "../llm/contextOverflowRecovery.mjs";
+-import { prepareProviderRequest, usesNativeOpenAIResponses } from "../llm/prepareProviderRequest.mjs";
++import { builderMarkWebSearchStrip, prepareProviderRequest, usesNativeOpenAIResponses } from "../llm/prepareProviderRequest.mjs";
++import { isUndecryptableWebSearchHistoryError } from "../utils/errors.mjs";
+ import { getTruncationStopReason } from "../llm/truncation.mjs";
+ import { initializeModel } from "../llm/init.mjs";
+ import { attemptInvoke, getFallbackErrorContext, getFallbackOverflowCandidates, tryFallbackProviders } from "../llm/invoke.mjs";
+@@ -1860,17 +1861,41 @@ var StandardGraph = class StandardGraph extends Graph {
+ 					const preInvokeTrip = this.resolveTrippedBreakerReason(attemptBreaker.signal);
+ 					if (preInvokeTrip != null) throw preInvokeTrip;
+ 				}
+-				result = await withLangfuseRuntimeScope(resolveLangfuseRuntimeScope({
++				// builder-librechat: web-search-strip -- one retry with the history's web search blocks as plain text.
++				const builderInvokePrepared = (request) => withLangfuseRuntimeScope(resolveLangfuseRuntimeScope({
+ 					runLangfuse: this.langfuse,
+ 					langfuseOverlay: agentContext.langfuse,
+ 					traceAnchor: this.langfuseTraceAnchor,
+ 					runId: this.langfuseScopeRunId,
+ 					agentId
+ 				}), () => attemptInvoke({
+-					request: preparedRequest,
++					request,
+ 					context: this,
+ 					preemptAgentId: agentId
+ 				}, invokeConfig));
++				try {
++					result = await builderInvokePrepared(preparedRequest);
++				} catch (builderInvokeError) {
++					if (preparedRequest.builderWebSearchStrip != null || !isUndecryptableWebSearchHistoryError(builderInvokeError) || this.resolveTrippedBreakerReason(attemptBreaker.signal) != null) throw builderInvokeError;
++					const builderRetryRequest = prepareProviderRequest({
++						model: this.overrideModel ?? model,
++						messages: beforeFinalProviderProjection,
++						provider: agentContext.provider,
++						context: this,
++						config,
++						maxToolResultChars: maxProviderToolResultChars,
++						toolHistory,
++						measure: (preparedMessages) => measureProviderPayload(trackProviderMessageOrigins(beforeFinalProviderProjection, preparedMessages)),
++						builderWebSearchStrip: true
++					});
++					if (builderRetryRequest.builderWebSearchStrip == null) throw builderInvokeError;
++					builderMarkWebSearchStrip(config);
++					clearCurrentDeltaStepMarkers({
++						graph: this,
++						metadata
++					});
++					result = await builderInvokePrepared(builderRetryRequest);
++				}
+ 			} catch (primaryError) {
+ 				clearCurrentDeltaStepMarkers({
+ 					graph: this,
+diff --git a/node_modules/@librechat/agents/dist/esm/llm/prepareProviderRequest.mjs b/node_modules/@librechat/agents/dist/esm/llm/prepareProviderRequest.mjs
+index 5032ada..e1cb328
+--- a/node_modules/@librechat/agents/dist/esm/llm/prepareProviderRequest.mjs
++++ b/node_modules/@librechat/agents/dist/esm/llm/prepareProviderRequest.mjs
+@@ -10,6 +10,7 @@ import { appendInstructionlessHandoffCue, appendPredecessorHandoffCue, removePre
+ import { coalesceAdjacentUserTurns } from "../messages/alternation.mjs";
+ import "../messages/index.mjs";
+ import { annotateMessagesForLLM } from "../tools/toolOutputReferences.mjs";
++import { emitAgentLog } from "../utils/events.mjs";
+ import { Buffer } from "node:buffer";
+ //#region src/llm/prepareProviderRequest.ts
+ const preparedProviderRequestBrand = Symbol("PreparedProviderRequest");
+@@ -232,6 +233,155 @@ function builderProjectAnthropicShapes(messages) {
+ 	}
+ 	return projected == null ? messages : projected.filter((message) => message !== void 0);
+ }
++// builder-librechat: web-search-strip -- when the API can no longer decrypt the web search blocks kept in the
++// history, send plain-text stand-ins instead. Only the outgoing copy is changed; stored messages are untouched.
++const BUILDER_WEB_SEARCH_STRIP_MAX_CONVERSATIONS = 2e3;
++const builderWebSearchStripConversations = /* @__PURE__ */ new Map();
++function builderWebSearchStripConversationId(config) {
++	const id = config?.configurable?.thread_id;
++	return typeof id === "string" && id !== "" ? id : void 0;
++}
++/** Remembers (in process memory, LRU-bounded) that this conversation's later requests must be stripped up front. */
++function builderMarkWebSearchStrip(config) {
++	const id = builderWebSearchStripConversationId(config);
++	if (id == null) return false;
++	builderWebSearchStripConversations.delete(id);
++	builderWebSearchStripConversations.set(id, true);
++	while (builderWebSearchStripConversations.size > BUILDER_WEB_SEARCH_STRIP_MAX_CONVERSATIONS) builderWebSearchStripConversations.delete(builderWebSearchStripConversations.keys().next().value);
++	return true;
++}
++function builderIsWebSearchStripMarked(config) {
++	const id = builderWebSearchStripConversationId(config);
++	if (id == null || !builderWebSearchStripConversations.has(id)) return false;
++	builderWebSearchStripConversations.delete(id);
++	builderWebSearchStripConversations.set(id, true);
++	return true;
++}
++function builderIsWebSearchUseBlock(block) {
++	if (block.type === "server_tool_use") return block.name === "web_search";
++	return typeof block.id === "string" && block.id.startsWith("srvtoolu_") && "name" in block && (block.name ?? "web_search") === "web_search";
++}
++function builderIsWebSearchResultBlock(block) {
++	if (block.type === "web_search_tool_result") return true;
++	if (typeof block.type === "string" && block.type.endsWith("_tool_result")) return false;
++	if (typeof block.tool_use_id !== "string" || !block.tool_use_id.startsWith("srvtoolu_") || !("content" in block)) return false;
++	return Array.isArray(block.content) || block.content != null && typeof block.content === "object" && block.content.type === "web_search_tool_result_error";
++}
++function builderWebSearchQuery(block) {
++	let input = block.input ?? block.args;
++	if (typeof input === "string") try {
++		input = JSON.parse(input);
++	} catch {
++		return;
++	}
++	const query = input != null && typeof input === "object" ? input.query : void 0;
++	return typeof query === "string" && query.trim() !== "" ? query : void 0;
++}
++function builderPlainField(value) {
++	return typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
++}
++function builderWebSearchResultText(block, query) {
++	const content = block.content;
++	if (!Array.isArray(content)) {
++		const code = content != null && typeof content === "object" ? builderPlainField(content.error_code) : void 0;
++		return `[Web search failed: ${code ?? "unknown"}]`;
++	}
++	const lines = ["[Web search results: page contents were removed because they can no longer be decrypted. Titles and URLs are kept.]"];
++	if (query != null) lines.push(`Query: ${query}`);
++	for (const result of content) {
++		if (result == null || typeof result !== "object") continue;
++		const fields = [
++			builderPlainField(result.title),
++			builderPlainField(result.url),
++			builderPlainField(result.page_age)
++		].filter((field) => field != null);
++		if (fields.length > 0) lines.push(`- ${fields.join(" | ")}`);
++	}
++	return lines.join("\n");
++}
++function builderWebSearchSourcesText(citations) {
++	const seen = /* @__PURE__ */ new Set();
++	const lines = [];
++	for (const citation of citations) {
++		const url = builderPlainField(citation.url);
++		const title = builderPlainField(citation.title);
++		const citedText = builderPlainField(citation.cited_text);
++		const key = `${url ?? ""}\u0000${citedText ?? ""}`;
++		if (seen.has(key)) continue;
++		seen.add(key);
++		if (citedText != null) lines.push(citedText.split(/\r?\n/).map((line) => `> ${line}`).join("\n"));
++		if (title != null && url != null) lines.push(`— ${title} (${url})`);
++		else if (title != null || url != null) lines.push(`— ${title ?? url}`);
++	}
++	if (lines.length === 0) return "";
++	return `\n\n[Sources for the text above (from web search; quoted passages kept as plain text):]\n${lines.join("\n")}`;
++}
++function builderStripWebSearchHistory(messages) {
++	const stats = {
++		searchCalls: 0,
++		resultBlocks: 0,
++		citations: 0
++	};
++	const queries = /* @__PURE__ */ new Map();
++	let stripped;
++	for (let i = 0; i < messages.length; i++) {
++		const message = messages[i];
++		if (message == null || typeof message.getType !== "function" || message.getType() !== "ai" || !Array.isArray(message.content)) continue;
++		let changed = false;
++		const content = [];
++		for (const block of message.content) {
++			if (block == null || typeof block !== "object") {
++				content.push(block);
++				continue;
++			}
++			if (builderIsWebSearchUseBlock(block)) {
++				changed = true;
++				stats.searchCalls++;
++				const query = builderWebSearchQuery(block);
++				if (query != null && typeof block.id === "string") queries.set(block.id, query);
++				continue;
++			}
++			if (builderIsWebSearchResultBlock(block)) {
++				changed = true;
++				stats.resultBlocks++;
++				content.push({
++					type: "text",
++					text: builderWebSearchResultText(block, queries.get(block.tool_use_id)),
++					..."cache_control" in block && block.cache_control != null ? { cache_control: block.cache_control } : {}
++				});
++				continue;
++			}
++			if ((block.type === "text" || block.type === "text_delta") && Array.isArray(block.citations)) {
++				const removed = block.citations.filter((citation) => citation != null && citation.type === "web_search_result_location");
++				if (removed.length > 0) {
++					changed = true;
++					stats.citations += removed.length;
++					const kept = block.citations.filter((citation) => !(citation != null && citation.type === "web_search_result_location"));
++					const { citations: _citations, ...rest } = block;
++					content.push({
++						...rest,
++						text: `${typeof block.text === "string" ? block.text : ""}${builderWebSearchSourcesText(removed)}`,
++						...kept.length > 0 ? { citations: kept } : {}
++					});
++					continue;
++				}
++			}
++			content.push(block);
++		}
++		if (!changed) continue;
++		if (content.length === 0) content.push({
++			type: "text",
++			text: "[Web search removed]"
++		});
++		stripped ??= [...messages];
++		stripped[i] = cloneMessage(message, content);
++	}
++	return {
++		messages: stripped ?? messages,
++		changed: stripped != null,
++		stats
++	};
++}
+ function projectMessagesForProviderMode({ messages, provider, maxToolResultChars, toolHistory }, projectionMode) {
+ 	const providerFamily = getProviderFamily(provider);
+ 	const nativeOpenAIResponses = projectionMode === "openai-responses";
+@@ -255,7 +405,28 @@ function resolveServingModelId(model) {
+ 		current = wrapper.bound ?? wrapper.last ?? (Array.isArray(wrapper.steps) ? wrapper.steps[wrapper.steps.length - 1] : void 0);
+ 	}
+ }
+-function prepareProviderRequest({ model, messages, provider, context, config, maxToolResultChars, measure, toolHistory = createToolHistoryPreparation() }) {
++function prepareProviderRequest({ model, messages, provider, context, config, maxToolResultChars, measure, builderWebSearchStrip, toolHistory = createToolHistoryPreparation() }) {
++	// builder-librechat: web-search-strip -- "retry" is forced by the caller after the 400; "proactive" covers every later
++	// request of a conversation that already needed the retry.
++	let builderWebSearchStripInfo;
++	if (provider === "anthropic" || getProviderFamily(provider) === "anthropic") {
++		const mode = builderWebSearchStrip === true ? "retry" : builderIsWebSearchStripMarked(config) ? "proactive" : void 0;
++		if (mode != null) {
++			const stripped = builderStripWebSearchHistory(messages);
++			if (stripped.changed) {
++				messages = stripped.messages;
++				builderWebSearchStripInfo = Object.freeze({
++					mode,
++					...stripped.stats
++				});
++				emitAgentLog(config, "warn", "graph", mode === "retry" ? "Undecryptable web search history replaced with plain text; retrying the request" : "Undecryptable web search history replaced with plain text before sending", {
++					mode,
++					...stripped.stats,
++					conversationId: builderWebSearchStripConversationId(config)
++				}, { runId: context?.runId });
++			}
++		}
++	}
+ 	const projectionMode = resolveProviderMessageProjectionMode(model, provider, config);
+ 	const projected = projectMessagesForProviderMode({
+ 		model,
+@@ -280,7 +451,8 @@ function prepareProviderRequest({ model, messages, provider, context, config, ma
+ 		provider,
+ 		projectionMode,
+ 		messages: preparedMessages,
+-		measurement: measure?.(preparedMessages)
++		measurement: measure?.(preparedMessages),
++		builderWebSearchStrip: builderWebSearchStripInfo
+ 	};
+ 	Object.defineProperty(request, preparedProviderRequestBrand, {
+ 		value: true,
+@@ -295,6 +467,6 @@ function assertPreparedProviderRequestFor(request, model, provider, config) {
+ 	if (request.projectionMode !== resolveProviderMessageProjectionMode(model, provider, config)) throw new Error("Prepared provider request does not match invocation options");
+ }
+ //#endregion
+-export { assertPreparedProviderRequestFor, prepareProviderRequest, resolveServingModelId, usesNativeOpenAIResponses };
++export { assertPreparedProviderRequestFor, builderMarkWebSearchStrip, builderStripWebSearchHistory, prepareProviderRequest, resolveServingModelId, usesNativeOpenAIResponses };
+ 
+ //# sourceMappingURL=prepareProviderRequest.mjs.map
+\ No newline at end of file
+diff --git a/node_modules/@librechat/agents/dist/esm/utils/errors.mjs b/node_modules/@librechat/agents/dist/esm/utils/errors.mjs
+index ebbc9e7..4533df4
+--- a/node_modules/@librechat/agents/dist/esm/utils/errors.mjs
++++ b/node_modules/@librechat/agents/dist/esm/utils/errors.mjs
+@@ -217,7 +217,34 @@ function isLikelyContextOverflowError(error, context) {
+ 	if (NON_RECOVERABLE_RE.test(haystack)) return false;
+ 	return CONTEXT_OVERFLOW_HINT_RE.test(haystack);
+ }
++// builder-librechat: web-search-strip -- a 400 caused by web search blocks in the history that the API can no longer decrypt.
++const BUILDER_UNDECRYPTABLE_WEB_SEARCH_PHRASES = [
++	"invalid encrypted_content in search_result block",
++	"invalid encrypted_index in text block",
++	"failed to decrypt web search result content"
++];
++function builderErrorStatus(error, depth = 0) {
++	const record = asRecord(error);
++	if (record == null || depth > MAX_CAUSE_DEPTH) return;
++	for (const value of [record.status, record.statusCode]) {
++		if (typeof value === "number") return value;
++		if (typeof value === "string" && /^\d{3}$/.test(value)) return Number(value);
++	}
++	for (const nested of [
++		record.response,
++		record.cause,
++		record.error
++	]) {
++		const status = builderErrorStatus(nested, depth + 1);
++		if (status != null) return status;
++	}
++}
++function isUndecryptableWebSearchHistoryError(error) {
++	if (builderErrorStatus(error) !== 400) return false;
++	const text = collectErrorText(error).toLowerCase().replace(/`/g, "");
++	return BUILDER_UNDECRYPTABLE_WEB_SEARCH_PHRASES.some((phrase) => text.includes(phrase));
++}
+ //#endregion
+-export { extractErrorMessage, getContextOverflowInfo, isContextOverflowError, isLikelyContextOverflowError, isProviderCancellation };
++export { extractErrorMessage, getContextOverflowInfo, isContextOverflowError, isLikelyContextOverflowError, isProviderCancellation, isUndecryptableWebSearchHistoryError };
+ 
+ //# sourceMappingURL=errors.mjs.map
+\ No newline at end of file
